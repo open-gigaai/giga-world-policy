@@ -1,3 +1,6 @@
+# GWP06 modifications: rank/step seeding and resumable finite-epoch iteration;
+# configurable data loading and optimizer parameter ordering; gradient-norm
+# tracking, debug-level model logging, and optional non-overwriting checkpoints.
 import datetime
 import functools
 import json
@@ -14,6 +17,7 @@ from accelerate import Accelerator, DistributedType, skip_first_batches
 from accelerate.utils import (
     DataLoaderConfiguration,
     DistributedDataParallelKwargs,
+    GradientAccumulationPlugin,
     ProjectConfiguration,
     TERecipeKwargs,
     TorchDynamoPlugin,
@@ -102,6 +106,9 @@ class Trainer:
         """
         assert seed > 0
         set_seed(seed)
+        if kwargs.get('seed_policy') == 'rank_step_v1':
+            from world_action_model.trainer.reproducibility import seed_process
+            seed_process(seed, int(os.environ.get('RANK', '0')))
         if project_dir.endswith('/'):
             project_dir = project_dir[:-1]
         project_name = os.path.basename(project_dir)
@@ -132,7 +139,9 @@ class Trainer:
                 assert False
         # Build the core Accelerator with logging/dataloader settings and optional handlers
         self.accelerator = Accelerator(
-            gradient_accumulation_steps=gradient_accumulation_steps,
+            gradient_accumulation_plugin=GradientAccumulationPlugin(
+                num_steps=gradient_accumulation_steps, sync_with_dataloader=False,
+            ),
             mixed_precision=mixed_precision,
             log_with=log_with,
             project_config=project_config,
@@ -470,6 +479,12 @@ class Trainer:
             self.accelerator.load_state(checkpoint, load_module_strict=self.checkpoint_strict)
         else:
             self.accelerator.load_state(checkpoint, strict=self.checkpoint_strict)
+        if self._by_epoch or self.kwargs.get('finite_epoch_loader', False):
+            # The finite iterator restores epoch and batch position once,
+            # including datasets used with a step-based training budget.
+            # Keep the full loader here so its length and epoch size stay stable.
+            self._skip_batches = 0
+            return
         # Walk through nested samplers/batch_samplers to find the base sampler.
         if self.dataloader.batch_sampler is not None:
             sampler = self.dataloader.batch_sampler
@@ -482,16 +497,25 @@ class Trainer:
                 sampler = sampler.sampler
             else:
                 break
+        resume_epoch = None
         if hasattr(sampler, 'set_epoch'):
-            sampler.set_epoch(int(math.floor(self.cur_step / self.epoch_size)))
-            # When sampler supports set_epoch, skip only the remainder batches in current epoch.
-            skip_batches = (self.cur_step % self.epoch_size) * self.gradient_accumulation_steps
+            completed_batches = self.cur_step * self.gradient_accumulation_steps
+            batches_per_epoch = len(self.dataloader) + self._skip_batches
+            resume_epoch, skip_batches = divmod(completed_batches, batches_per_epoch)
+            sampler.set_epoch(resume_epoch)
         else:
             # Otherwise skip all processed batches so far.
             skip_batches = self.cur_step * self.gradient_accumulation_steps
-        if skip_batches > 0:
-            for i in range(len(self._dataloaders)):
-                self._dataloaders[i] = skip_first_batches(self._dataloaders[i], skip_batches)
+        for i, loader in enumerate(self._dataloaders):
+            # DataLoaderShard resets its sampler from its own iteration counter.
+            # Restore that counter even when resuming exactly at an epoch boundary.
+            if resume_epoch is not None and hasattr(loader, 'set_epoch'):
+                loader.set_epoch(resume_epoch)
+            if skip_batches > 0:
+                loader = skip_first_batches(loader, skip_batches)
+                if resume_epoch is not None and hasattr(loader, 'set_epoch'):
+                    loader.set_epoch(resume_epoch)
+            self._dataloaders[i] = loader
         self._skip_batches = skip_batches
 
     def get_dataloaders(self, data_config: Any) -> DataLoader:
@@ -525,15 +549,24 @@ class Trainer:
             batch_sampler = ParallelBatchSampler(batch_sampler, data_parallel_size=self.data_parallel_size)
         collator = data_config.get('collator', {})
         collator = DefaultCollator(**collator)
+        loader_rng = {}
+        if self.kwargs.get('seed_policy') == 'rank_step_v1':
+            from world_action_model.trainer.reproducibility import dataloader_generator, worker_init_fn
+            loader_rng = dict(generator=dataloader_generator(self.seed, self.process_index),
+                              worker_init_fn=worker_init_fn)
         dataloader = torch.utils.data.DataLoader(
             dataset,
             batch_sampler=batch_sampler,
             collate_fn=collator,
             num_workers=data_config.num_workers,
             pin_memory=data_config.get('pin_memory', False),
-            # persistent_workers=True,
-            # prefetch_factor=4,
-            # in_order=False,
+            **loader_rng,
+            **({"persistent_workers": True}
+               if data_config.get("persistent_workers", False)
+               and data_config.num_workers > 0 else {}),
+            **({"prefetch_factor": int(data_config["prefetch_factor"])}
+               if data_config.get("prefetch_factor") is not None
+               and data_config.num_workers > 0 else {}),
         )
         if self.distributed_type == DistributedType.DEEPSPEED:
             # Configure DeepSpeed micro batch size per GPU
@@ -565,6 +598,8 @@ class Trainer:
                 else:
                     assert False
                 params = list(filter(lambda p: p.requires_grad, params))
+                if hasattr(self, 'ordered_optimizer_parameters'):
+                    params = self.ordered_optimizer_parameters(params)
                 optimizers[i] = build_optimizer(optimizers[i], params=params)
         return optimizers
 
@@ -653,13 +688,22 @@ class Trainer:
         """
         # release_memory()
         self.print_before_train()
-        dataloader_iter = iter(self.dataloader)
+        if self._by_epoch or self.kwargs.get('finite_epoch_loader', False):
+            from world_action_model.trainer.epoch_loader import epoch_batches
+            completed_batches = self.cur_step * self.gradient_accumulation_steps
+            dataloader_iter = epoch_batches(self.dataloader, completed_batches)
+        else:
+            dataloader_iter = iter(self.dataloader)
         for self._cur_step in range(self._cur_step, self.max_steps):
             self._cur_step += 1
             # Accumulate gradients across multiple micro-steps
-            for _ in range(self.gradient_accumulation_steps):
+            for micro_step in range(self.gradient_accumulation_steps):
                 batch_dict = next(dataloader_iter)
                 with self.accelerator.accumulate(*self.models):
+                    if self.kwargs.get('seed_policy') == 'rank_step_v1':
+                        from world_action_model.trainer.reproducibility import seed_update
+                        completed_microsteps = (self.cur_step - 1) * self.gradient_accumulation_steps + micro_step
+                        seed_update(self.seed, self.process_index, completed_microsteps)
                     losses = self.forward_step(batch_dict)
                     loss = self.parse_losses(losses)
                     self.backward_step(loss)
@@ -685,6 +729,7 @@ class Trainer:
             if self.is_main_process:
                 self.logger.info('loss is NAN, ignore backward')
             return
+        self._last_grad_norm = 0.0
         self.accelerator.backward(loss)
         max_grad_norm = self.kwargs.get('max_grad_norm', None)
         grad_norm_type = self.kwargs.get('grad_norm_type', 2)
@@ -692,7 +737,9 @@ class Trainer:
             params = []
             for model in self.models:
                 params += list(model.parameters())
-            self.accelerator.clip_grad_norm_(params, max_grad_norm, grad_norm_type)
+            grad_norm = self.accelerator.clip_grad_norm_(params, max_grad_norm, grad_norm_type)
+            if grad_norm is not None:
+                self._last_grad_norm = float(grad_norm)
         for optimizer in self.optimizers:
             optimizer.step()
         for scheduler in self.schedulers:
@@ -713,18 +760,21 @@ class Trainer:
                     state_dict = self.accelerator.unwrap_model(model, keep_torch_compile=False).state_dict()
                 ema_model.step(state_dict)
 
-    def save_checkpoint_step(self) -> None:
+    def save_checkpoint_step(self, *, force: bool = False) -> None:
         if self._by_epoch and self.checkpoint_interval < self.max_epochs:
             checkpoint_interval = int(self.checkpoint_interval * self.epoch_size)
         else:
             checkpoint_interval = int(self.checkpoint_interval)
-        if self.cur_step % checkpoint_interval == 0 or self.cur_step == self.max_steps:
+        if force or self.cur_step % checkpoint_interval == 0 or self.cur_step == self.max_steps:
             output_name = 'checkpoint_epoch_{}_step_{}'.format(self.cur_epoch, self.cur_step)
             output_dir = os.path.join(self.model_dir, output_name)
             if self.is_main_process:
                 if os.path.exists(output_dir):
+                    if self.kwargs.get('checkpoint_cleanup_after_success', False):
+                        raise FileExistsError(output_dir)
                     shutil.rmtree(output_dir)
-                self.remove_checkpoint()
+                if not self.kwargs.get('checkpoint_cleanup_after_success', False):
+                    self.remove_checkpoint()
             # Release cached GPU memory before heavy save operations to reduce OOM risk.
             release_memory()
             self.accelerator.wait_for_everyone()
@@ -847,7 +897,7 @@ class Trainer:
         if not self.is_main_process:
             return
         for model in self.models:
-            self.logger.info(model)
+            self.logger.debug(model)
         msg = 'num_processes: {}'.format(self.num_processes)
         msg += ', process_index: {}'.format(self.process_index)
         msg += ', data_size: {}'.format(self.data_size)

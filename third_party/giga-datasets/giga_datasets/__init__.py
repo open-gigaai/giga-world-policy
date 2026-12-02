@@ -1,55 +1,15 @@
-__version__ = '1.0.0'
+# GWP06 modification: load public dataset, metric, and utility exports on demand.
+"""Lazy public imports; optional dataset and metric packages are loaded on use."""
+from importlib import import_module
 
-from .collators import DefaultCollator
-from .datasets import (
-    BaseDataset,
-    BaseProcessor,
-    ConcatDataset,
-    Dataset,
-    FileDataset,
-    FileWriter,
-    LmdbDataset,
-    LmdbWriter,
-    PklDataset,
-    PklWriter,
-    WeightedConcatDataset,
-    load_config,
-    load_dataset,
-    register_dataset,
-)
-from .utils import is_lerobot_available
+__version__ = "1.0.0"
+_EXPORTS = {'DefaultCollator': ('.collators', 'DefaultCollator'), 'BaseDataset': ('.datasets', 'BaseDataset'), 'BaseProcessor': ('.datasets', 'BaseProcessor'), 'ConcatDataset': ('.datasets', 'ConcatDataset'), 'Dataset': ('.datasets', 'Dataset'), 'FileDataset': ('.datasets', 'FileDataset'), 'FileWriter': ('.datasets', 'FileWriter'), 'LmdbDataset': ('.datasets', 'LmdbDataset'), 'LmdbWriter': ('.datasets', 'LmdbWriter'), 'PklDataset': ('.datasets', 'PklDataset'), 'PklWriter': ('.datasets', 'PklWriter'), 'WeightedConcatDataset': ('.datasets', 'WeightedConcatDataset'), 'load_config': ('.datasets', 'load_config'), 'load_dataset': ('.datasets', 'load_dataset'), 'register_dataset': ('.datasets', 'register_dataset'), 'is_lerobot_available': ('.utils', 'is_lerobot_available'), 'AestheticScoreEvaluator': ('.evaluators', 'AestheticScoreEvaluator'), 'CLIPScoreEvaluator': ('.evaluators', 'CLIPScoreEvaluator'), 'FIDEvaluator': ('.evaluators', 'FIDEvaluator'), 'LPIPSEvaluator': ('.evaluators', 'LPIPSEvaluator'), 'MAPEvaluator': ('.evaluators', 'MAPEvaluator'), 'PSNREvaluator': ('.evaluators', 'PSNREvaluator'), 'SSIMEvaluator': ('.evaluators', 'SSIMEvaluator'), 'AspectRatioSampler': ('.samplers', 'AspectRatioSampler'), 'BucketBatchSampler': ('.samplers', 'BucketBatchSampler'), 'BucketSampler': ('.samplers', 'BucketSampler'), 'DefaultSampler': ('.samplers', 'DefaultSampler'), 'ListWeightedSampler': ('.samplers', 'ListWeightedSampler'), 'SpecialDatasetSampler': ('.samplers', 'SpecialDatasetSampler'), 'WeightedSampler': ('.samplers', 'WeightedSampler'), 'BaseStructure': ('.structures', 'BaseStructure'), 'Boxes': ('.structures', 'Boxes'), 'Boxes3D': ('.structures', 'Boxes3D'), 'CameraBoxes3D': ('.structures', 'CameraBoxes3D'), 'DepthBoxes3D': ('.structures', 'DepthBoxes3D'), 'Image': ('.structures', 'Image'), 'LidarBoxes3D': ('.structures', 'LidarBoxes3D'), 'Mode3D': ('.structures', 'Mode3D'), 'Points': ('.structures', 'Points'), 'Points3D': ('.structures', 'Points3D'), 'VideoReaderCV2': ('.structures', 'VideoReaderCV2'), 'VideoReaderDecord': ('.structures', 'VideoReaderDecord'), 'boxes3d_utils': ('.structures', 'boxes3d_utils'), 'boxes_utils': ('.structures', 'boxes_utils'), 'image_utils': ('.structures', 'image_utils'), 'points3d_utils': ('.structures', 'points3d_utils'), 'points_utils': ('.structures', 'points_utils'), 'video_utils': ('.structures', 'video_utils'), 'PromptEncoderTransform': ('.transforms', 'PromptEncoderTransform'), 'PromptTokenizerTransform': ('.transforms', 'PromptTokenizerTransform'), 'PromptTransform': ('.transforms', 'PromptTransform'), 'ImageVisualizer': ('.visualization', 'ImageVisualizer'), 'LeRobotDataset': ('.datasets', 'LeRobotDataset'), 'LeRobotVQADataset': ('.datasets', 'LeRobotVQADataset')}
+__all__ = list(_EXPORTS)
 
-if is_lerobot_available():
-    from .datasets import LeRobotDataset, LeRobotVQADataset
-from .evaluators import (
-    AestheticScoreEvaluator,
-    CLIPScoreEvaluator,
-    FIDEvaluator,
-    LPIPSEvaluator,
-    MAPEvaluator,
-    PSNREvaluator,
-    SSIMEvaluator,
-)
-from .samplers import AspectRatioSampler, BucketBatchSampler, BucketSampler, DefaultSampler, ListWeightedSampler, SpecialDatasetSampler, WeightedSampler
-from .structures import (
-    BaseStructure,
-    Boxes,
-    Boxes3D,
-    CameraBoxes3D,
-    DepthBoxes3D,
-    Image,
-    LidarBoxes3D,
-    Mode3D,
-    Points,
-    Points3D,
-    VideoReaderCV2,
-    VideoReaderDecord,
-    boxes3d_utils,
-    boxes_utils,
-    image_utils,
-    points3d_utils,
-    points_utils,
-    video_utils,
-)
-from .transforms import PromptEncoderTransform, PromptTokenizerTransform, PromptTransform
-from .visualization import ImageVisualizer
+def __getattr__(name):
+    if name not in _EXPORTS:
+        raise AttributeError(name)
+    module, attribute = _EXPORTS[name]
+    value = getattr(import_module(module, __name__), attribute)
+    globals()[name] = value
+    return value

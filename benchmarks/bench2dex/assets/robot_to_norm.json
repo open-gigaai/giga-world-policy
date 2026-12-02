@@ -1,0 +1,14 @@
+{
+  "multi_iiwa7_with_sharpa": "norms/multi_iiwa7_with_sharpa.json",
+  "multi_jaka_zu7_dexhand021_with_flange": "norms/multi_jaka_zu7_dexhand021_with_flange.json",
+  "multi_panda_with_allegro": "norms/multi_panda_with_allegro.json",
+  "multi_panda_with_orca": "norms/multi_panda_with_orca.json",
+  "multi_rm_65_with_revo2": "norms/multi_rm_65_with_revo2.json",
+  "multi_ur5_rh56dfx_with_flange": "norms/multi_ur5_rh56dfx_with_flange.json",
+  "multi_ur5_rh5dg2_with_flange": "norms/multi_ur5_rh5dg2_with_flange.json",
+  "multi_ur5_schunk_hand_with_flange": "norms/multi_ur5_schunk_hand_with_flange.json",
+  "multi_ur5_shadow_hand_with_flange": "norms/multi_ur5_shadow_hand_with_flange.json",
+  "multi_ur5_wuji_with_flange": "norms/multi_ur5_wuji_with_flange.json",
+  "multi_xarm7_with_ability": "norms/multi_xarm7_with_ability.json",
+  "multi_xarm7_with_leap": "norms/multi_xarm7_with_leap.json"
+}

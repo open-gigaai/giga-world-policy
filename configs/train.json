@@ -1,0 +1,75 @@
+{
+  "runners": [
+    "world_action_model.trainer.gwp_trainer.GWPTrainer"
+  ],
+  "project_dir": null,
+  "dataloaders": {
+    "train": {
+      "data_or_config": {
+        "_class_name": "CanonicalDataset",
+        "source": null,
+        "manifest": "manifest.json",
+        "image_size": [
+          384,
+          320
+        ]
+      },
+      "batch_size_per_gpu": 1,
+      "num_workers": 2,
+      "pin_memory": true,
+      "transform": null,
+      "sampler": {
+        "type": "DefaultSampler",
+        "shuffle": true,
+        "seed": 42,
+        "infinite": false
+      },
+      "persistent_workers": true,
+      "prefetch_factor": 2
+    },
+    "test": {}
+  },
+  "optimizers": {
+    "type": "AdamW",
+    "lr": 5e-05,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "weight_decay": 0.01,
+    "eps": 1e-08
+  },
+  "schedulers": {
+    "type": "WarmupCosineScheduler",
+    "start_value": 1.0,
+    "end_value": 0.01
+  },
+  "train": {
+    "resume": false,
+    "max_epochs": 1,
+    "max_steps": 0,
+    "gradient_accumulation_steps": 1,
+    "mixed_precision": "bf16",
+    "checkpoint_interval": 1000,
+    "first_checkpoint_step": 0,
+    "checkpoint_total_limit": 0,
+    "checkpoint_safe_serialization": false,
+    "checkpoint_strict": true,
+    "log_with": null,
+    "log_interval": 10,
+    "seed": 42,
+    "with_ema": false,
+    "max_grad_norm": 1.0,
+    "allow_tf32": false,
+    "checkpoint_save_optimizer": true,
+    "checkpoint_cleanup_after_success": true,
+    "seed_policy": "rank_step_v1"
+  },
+  "model_config": "configs/model.json",
+  "preparation": {
+    "registration_modules": [
+      "world_action_model.datasets"
+    ],
+    "warmup_ratio": 0.05
+  }
+}

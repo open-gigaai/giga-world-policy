@@ -1,0 +1,189 @@
+{
+  "runners": [
+    "world_action_model.trainer.gwp_trainer.GWPTrainer"
+  ],
+  "project_dir": null,
+  "dataloaders": {
+    "train": {
+      "data_or_config": {
+        "_class_name": "Bench2DexCamera94Dataset",
+        "manifest_path": null,
+        "metadata_cache_path": null,
+        "metadata_cache_policy": "read",
+        "validate_episode_files": true,
+        "missing_view_policy": "error",
+        "action_offsets": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32
+        ],
+        "state_offsets": [
+          0
+        ],
+        "image_offsets": [
+          0,
+          8,
+          16,
+          24,
+          32
+        ],
+        "image_keys": [
+          "head_color",
+          "oak_a",
+          "oak_b"
+        ],
+        "decode_video": true,
+        "video_cache_size": 4,
+        "valid_only": true,
+        "skip_non_v21": false,
+        "video_decode_mode": "indexed",
+        "video_index_cache_path": null,
+        "video_index_memory_cache_size": 32,
+        "coalesce_batch_video_reads": true,
+        "load_t5_embeddings": false,
+        "t5_embedding_cache_size": 64,
+        "prompt_contract": "benchmarks/bench2dex/assets/prompts.json",
+        "metadata_scan_workers": 16
+      },
+      "batch_size_per_gpu": 16,
+      "num_workers": 2,
+      "pin_memory": true,
+      "transform": {
+        "type": "GwpDexV21TrainTransform",
+        "is_train": true,
+        "dst_size": [
+          320,
+          384
+        ],
+        "num_frames": 32,
+        "view_keys": [
+          "head_color",
+          "oak_a",
+          "oak_b"
+        ],
+        "normalization": "robot_quantile",
+        "action_mode": "relative_eef_or_joint",
+        "relative_norm_mode": "empirical",
+        "include_auxiliary_arm_joints": false,
+        "robot_norm_map": "benchmarks/bench2dex/assets/robot_to_norm.json",
+        "missing_robot_norm": "error",
+        "require_images": true,
+        "prompt_length": 512,
+        "prompt_dim": 4096,
+        "emit_prompt_embeds": false,
+        "precomputed_prompt_embeds": false
+      },
+      "sampler": {
+        "type": "TaskBalancedSampler",
+        "seed": 42,
+        "infinite": false
+      },
+      "persistent_workers": true,
+      "prefetch_factor": 2
+    },
+    "test": {}
+  },
+  "optimizers": {
+    "type": "AdamW",
+    "lr": 5e-05,
+    "betas": [
+      0.9,
+      0.95
+    ],
+    "weight_decay": 0.01,
+    "eps": 1e-08
+  },
+  "schedulers": {
+    "type": "BenchWarmupCosineScheduler",
+    "start_value": 1.0,
+    "end_value": 0.01,
+    "warmup_ratio": 0.05
+  },
+  "train": {
+    "resume": false,
+    "max_epochs": 15,
+    "max_steps": 0,
+    "gradient_accumulation_steps": 1,
+    "mixed_precision": "bf16",
+    "checkpoint_interval": 2000,
+    "first_checkpoint_step": 0,
+    "checkpoint_total_limit": 0,
+    "checkpoint_safe_serialization": false,
+    "checkpoint_strict": true,
+    "log_with": null,
+    "log_interval": 10,
+    "seed": 42,
+    "with_ema": false,
+    "max_grad_norm": 1.0,
+    "allow_tf32": false,
+    "checkpoint_save_optimizer": true,
+    "checkpoint_cleanup_after_success": true,
+    "seed_policy": "rank_step_v1"
+  },
+  "model_config": "configs/model.json",
+  "preparation": {
+    "registration_modules": [
+      "benchmarks.bench2dex.dataset",
+      "benchmarks.bench2dex.transforms"
+    ],
+    "dataset_names": [
+      "task_03",
+      "task_06",
+      "task_07",
+      "task_08",
+      "task_09",
+      "task_12",
+      "task_21",
+      "task_22",
+      "task_24",
+      "task_26",
+      "task_27",
+      "task_32",
+      "task_34",
+      "task_42",
+      "task_43",
+      "task_44",
+      "task_51",
+      "task_60",
+      "task_61",
+      "task_62",
+      "task_64",
+      "task_67",
+      "task_73",
+      "task_76",
+      "task_79",
+      "task_80"
+    ],
+    "source_collection": "bench2dex_camera_eef_lerobot_v21",
+    "handler": "benchmarks.bench2dex.configuration.prepare"
+  }
+}

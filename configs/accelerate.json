@@ -1,0 +1,10 @@
+{
+  "compute_environment": "LOCAL_MACHINE",
+  "distributed_type": "DEEPSPEED",
+  "use_cpu": false,
+  "debug": false,
+  "deepspeed_config": {},
+  "dynamo_config": {
+    "dynamo_backend": "NO"
+  }
+}
