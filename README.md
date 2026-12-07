@@ -30,6 +30,8 @@ GigaAI &nbsp; · &nbsp; Tsinghua University
 
 - **[2026.11.30]** 🎉 We have released the **GigaWorld-Policy-0.6** paper on [arXiv](https://arxiv.org/abs/2611.40739). More details are available on our [project homepage](https://open-gigaai.github.io/giga-world-policy/). Pretrained weights are coming soon. Please stay tuned! ☕️
 
+- **[2026.11.17]** 🏆 **GigaWorld-Policy-0.6 topped the [Bench2Dex leaderboard](https://bench2dex.github.io/Bench2Dex-Leaderboard/)** with a **Score of 64.64** and **51.37% success rate**! 🎉
+
 - **[2026.07.15]** 🎉 We have released the **GigaWorld-Policy-0.5** paper on [arXiv](https://arxiv.org/abs/2607.13960). Code and usage instructions: 👉 [GigaWorld-Policy-0.5 README](https://github.com/open-gigaai/giga-world-policy/blob/giga-world-policy-0.5/README.md).
 
 - **[2026.03.18]** 🎉 We have released the **GigaWorld-Policy** paper on [arXiv](https://arxiv.org/abs/2603.17240). Code and usage instructions: 👉 [GigaWorld-Policy README](https://github.com/open-gigaai/giga-world-policy/blob/giga-world-policy-0/Readme.md).
